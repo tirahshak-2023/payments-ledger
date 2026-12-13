@@ -18,7 +18,14 @@ Amounts are integers in paise, capped at 2^53-1.
 
 ## Run
 
-Needs Go 1.25+ and Docker.
+With Docker only, this builds the app, starts it with PostgreSQL and serves
+http://localhost:8080:
+
+```bash
+docker compose up --build
+```
+
+For development you also need Go 1.25+.
 
 ```bash
 make run     # starts PostgreSQL on port 5433 and serves http://localhost:8080

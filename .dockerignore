@@ -1,0 +1,10 @@
+.git
+.github
+compose.yaml
+Dockerfile
+Makefile
+*.md
+*.test
+/ledger
+/payments-ledger
+.env*

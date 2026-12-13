@@ -34,3 +34,22 @@ jobs:
       - run: go vet ./...
       - run: go test -race ./...
       - run: go run golang.org/x/vuln/cmd/govulncheck@latest ./...
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --build --wait
+      - name: Smoke test the container
+        run: |
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 1 http://127.0.0.1:8080/healthz
+          curl -fsS http://127.0.0.1:8080/accounts -H 'Content-Type: application/json' -d '{"id":"asha","name":"Asha"}'
+          transfer() {
+            curl -fsS -D - http://127.0.0.1:8080/transfers -H 'Content-Type: application/json' \
+              -H 'Idempotency-Key: smoke-1' -d '{"from":"system","to":"asha","amount":500}'
+          }
+          transfer
+          transfer | grep -i 'Idempotent-Replayed: true'
+          curl -fsS http://127.0.0.1:8080/accounts/asha | grep '"balance":500'
+      - if: failure()
+        run: docker compose logs
