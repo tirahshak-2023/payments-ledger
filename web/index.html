@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payments Ledger</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <h1>Payments Ledger</h1>
+  <p>Double-entry transfers with idempotent requests. Balances are derived from journal entries.</p>
+</header>
+
+<main>
+  <div>
+    <section>
+      <h2>New transfer</h2>
+      <form id="transfer">
+        <label for="from">From</label>
+        <select id="from" required></select>
+        <label for="to">To</label>
+        <select id="to" required></select>
+        <label for="amount">Amount (in paise, 1/100 rupee)</label>
+        <input id="amount" type="number" min="1" step="1" value="50000" required>
+        <button id="send" type="submit">Send transfer</button>
+        <div class="hint">Each click sends one request with a unique Idempotency-Key. Use "Retry last" to resend the same key; the ledger returns the original result and does not move money twice.</div>
+        <button id="retry" type="button" disabled>Retry last request</button>
+        <div id="msg" class="msg" role="status"></div>
+      </form>
+    </section>
+
+    <section class="stacked">
+      <h2>Open an account</h2>
+      <form id="account">
+        <div class="row">
+          <div><label for="acc-id">ID</label><input id="acc-id" required pattern="[a-z0-9_-]+" placeholder="asha"></div>
+          <div><label for="acc-name">Name</label><input id="acc-name" required placeholder="Asha Rao"></div>
+        </div>
+        <button type="submit">Create account</button>
+        <div id="acc-msg" class="msg" role="status"></div>
+      </form>
+    </section>
+  </div>
+
+  <section>
+    <h2>Accounts</h2>
+    <table>
+      <thead><tr><th>Account</th><th>Name</th><th class="num">Balance (paise)</th></tr></thead>
+      <tbody id="accounts"></tbody>
+    </table>
+    <div class="hint">The <b>system</b> account is the funding source. It is the only account allowed to go negative.</div>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
