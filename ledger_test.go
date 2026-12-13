@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 )
@@ -183,5 +184,25 @@ func TestPageIsServed(t *testing.T) {
 	srv.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
 	if rec.Code != http.StatusOK || !bytes.Contains(rec.Body.Bytes(), []byte("Payments Ledger")) {
 		t.Fatalf("page: status %d", rec.Code)
+	}
+}
+
+// The page must work without inline script or style, which the CSP forbids.
+func TestPageAssets(t *testing.T) {
+	srv := NewServer(NewLedger())
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		srv.ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		return rec
+	}
+
+	page := get("/")
+	if csp := page.Header().Get("Content-Security-Policy"); strings.Contains(csp, "unsafe-inline") {
+		t.Errorf("CSP allows inline code: %q", csp)
+	}
+	for _, path := range []string{"/static/app.js", "/static/style.css"} {
+		if rec := get(path); rec.Code != http.StatusOK {
+			t.Errorf("GET %s: status %d", path, rec.Code)
+		}
 	}
 }

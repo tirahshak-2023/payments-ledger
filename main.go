@@ -1,20 +1,17 @@
 package main
 
 import (
-	_ "embed"
 	"log"
 	"net/http"
 	"os"
 	"time"
+
+	"payments-ledger/web"
 )
 
-//go:embed index.html
-var pageHTML []byte
-
-func servePage(w http.ResponseWriter, _ *http.Request) {
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'")
-	_, _ = w.Write(pageHTML)
+func servePage(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; frame-ancestors 'none'")
+	http.ServeFileFS(w, r, web.Files, "index.html")
 }
 
 func main() {

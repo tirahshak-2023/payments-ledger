@@ -5,12 +5,15 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+
+	"payments-ledger/web"
 )
 
 // NewServer exposes the ledger over HTTP and serves the payments page at "/".
 func NewServer(l *Ledger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", servePage)
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(web.Files)))
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	})
