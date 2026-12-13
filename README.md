@@ -1,37 +1,65 @@
 # Payments Ledger
 
-A small double-entry payments ledger in Go (standard library only).
+A small double-entry payments ledger: a Go HTTP API, PostgreSQL storage and a
+web page for sending transfers.
 
-- **Double-entry:** every transfer writes a debit and a credit in one journal;
-  entries always sum to zero. `CheckInvariant` verifies this.
-- **Derived balances:** entries are the source of truth; running balances are
-  kept in step with them under one lock.
-- **Idempotent transfers:** send an `Idempotency-Key` header. A retry with the
-  same key returns the original result (`Idempotent-Replayed: true`) and does not
-  move money again. Reusing a key with different content returns 422.
-- **No overdrafts:** customer accounts cannot go negative. Only the `system`
-  funding account can.
-- **Payments page:** open `/` to send transfers and watch balances update.
+## Guarantees
+
+| Guarantee | How it is enforced |
+|---|---|
+| A request moves money at most once | Unique `Idempotency-Key` per journal |
+| Customer accounts never go negative | Row locks, plus a `CHECK` constraint |
+| Every journal sums to zero | Deferred constraint trigger, checked at commit |
+| History is never edited | Triggers reject `UPDATE` and `DELETE` |
+| Balances match entries | Both are written in the same transaction |
+
+Accounts are locked in id order, so opposite transfers cannot deadlock.
+Amounts are integers in paise, capped at 2^53-1.
 
 ## Run
 
+Needs Go 1.25+ and Docker.
+
 ```bash
-go run .            # serves on :8080 (set ADDR to change)
-go test -race ./...
-go test -run xxx -bench Transfer .
+make run     # starts PostgreSQL on port 5433 and serves http://localhost:8080
+make test    # vet and tests with the race detector
+make fuzz    # compares random transfer sequences with a simple reference model
+make bench
 ```
 
+To use your own database, set `DATABASE_URL`. The schema is created on start.
+`ADDR` changes the listen address.
+
 ## API
+
+POST bodies must be `application/json`.
 
 | Method | Path | Notes |
 |---|---|---|
 | POST | `/accounts` | `{"id","name"}` |
-| GET | `/accounts`, `/accounts/{id}` | balance in paise (minor units) |
+| GET | `/accounts`, `/accounts/{id}` | balances in paise |
 | GET | `/accounts/{id}/entries` | ledger entries for one account |
 | POST | `/transfers` | `{"from","to","amount"}` + `Idempotency-Key` header |
+| GET | `/healthz` | 503 if the database is unreachable |
+
+A new transfer returns 201. A retry returns 200 with `Idempotent-Replayed: true`
+and the original journal. Reusing a key for a different transfer returns 422.
+Rejected transfers are not recorded, so the same key can be retried after, for
+example, adding funds.
+
+## Layout
+
+```
+main.go              configuration and server lifecycle
+internal/ledger      types and validation
+internal/postgres    storage, migrations, transfer transaction
+internal/api         HTTP handlers
+web                  payments page
+```
 
 ## Not yet
 
-- Storage is in memory. A production version would use PostgreSQL with a
-  unique constraint on the idempotency key and a transaction per journal.
-- Benchmarks measure the ledger core only, not HTTP or the database.
+- There is no authentication: anyone who can reach the server can move money,
+  including from the funding account. Do not expose it publicly.
+- Entry and account lists are not paginated.
+- Every funding transfer locks the `system` account, so funding is serialised.
