@@ -16,7 +16,6 @@ function fmt(n) { return Number(n).toLocaleString("en-IN"); }
 async function loadAccounts() {
   const { data: accounts } = await api("/accounts");
   accounts.sort((a, b) => (a.id === "system" ? -1 : b.id === "system" ? 1 : a.id.localeCompare(b.id)));
-  const balances = await Promise.all(accounts.map(a => api("/accounts/" + encodeURIComponent(a.id))));
   const selects = [$("from"), $("to")];
   const prev = selects.map(s => s.value);
   selects.forEach(s => s.innerHTML = "");
@@ -24,13 +23,13 @@ async function loadAccounts() {
   if (prev[0]) $("from").value = prev[0];
   if (prev[1]) $("to").value = prev[1];
   if (!prev[1] && accounts.length > 1) $("to").selectedIndex = 1;
-  $("accounts").replaceChildren(...accounts.map((a, i) => accountRow(a, balances[i].data.balance)));
+  $("accounts").replaceChildren(...accounts.map(accountRow));
 }
 
 // Cells are filled with textContent so account names are never parsed as HTML.
-function accountRow(account, balance) {
+function accountRow({ id, name, balance }) {
   const row = document.createElement("tr");
-  for (const text of [account.id, account.name, fmt(balance)]) {
+  for (const text of [id, name, fmt(balance)]) {
     row.insertCell().textContent = text;
   }
   row.cells[2].className = "num " + (balance < 0 ? "neg" : "pos");
