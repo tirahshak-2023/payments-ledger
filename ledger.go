@@ -81,6 +81,9 @@ func NewLedger() *Ledger {
 }
 
 func (l *Ledger) CreateAccount(id, name string) (Account, error) {
+	if err := validateAccount(id, name); err != nil {
+		return Account{}, err
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if _, ok := l.accounts[id]; ok {
@@ -141,15 +144,18 @@ type TransferRequest struct {
 // fingerprint identifies the request content, so a reused key with different
 // content is rejected instead of silently returning the wrong result.
 func (r TransferRequest) fingerprint() string {
-	return fmt.Sprintf("%s|%s|%d", r.From, r.To, r.Amount)
+	return fmt.Sprintf("%q %q %d", r.From, r.To, r.Amount)
 }
 
 // Transfer moves money atomically. If the idempotency key was seen before with
 // the same content, the original journal is returned and nothing changes.
 // replayed reports whether this was a replay.
 func (l *Ledger) Transfer(req TransferRequest) (j Journal, replayed bool, err error) {
-	if req.Amount <= 0 {
+	if req.Amount <= 0 || req.Amount > MaxAmount {
 		return Journal{}, false, ErrInvalidAmount
+	}
+	if len(req.IdempotencyKey) > maxKeyLength {
+		return Journal{}, false, ErrInvalidKey
 	}
 	if req.From == req.To {
 		return Journal{}, false, ErrSameAccount
@@ -175,6 +181,9 @@ func (l *Ledger) Transfer(req TransferRequest) (j Journal, replayed bool, err er
 	}
 	if req.From != SystemAccount && l.balanceLocked(req.From) < req.Amount {
 		return Journal{}, false, ErrInsufficientFunds
+	}
+	if l.balanceLocked(req.To) > MaxAmount-req.Amount || l.balanceLocked(req.From) < req.Amount-MaxAmount {
+		return Journal{}, false, ErrBalanceLimit
 	}
 
 	l.nextJID++

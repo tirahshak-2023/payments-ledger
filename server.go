@@ -3,8 +3,9 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io"
+	"mime"
 	"net/http"
-	"strings"
 
 	"payments-ledger/web"
 )
@@ -25,8 +26,8 @@ func NewServer(l *Ledger) http.Handler {
 		if !decode(w, r, &body) {
 			return
 		}
-		if strings.TrimSpace(body.ID) == "" || body.ID == SystemAccount {
-			writeError(w, http.StatusBadRequest, "id is required and cannot be \"system\"")
+		if body.ID == SystemAccount {
+			writeError(w, http.StatusBadRequest, "id \"system\" is reserved")
 			return
 		}
 		a, err := l.CreateAccount(body.ID, body.Name)
@@ -108,19 +109,33 @@ func statusFor(err error) int {
 		return http.StatusUnprocessableEntity
 	case errors.Is(err, ErrIdempotencyClash):
 		return http.StatusUnprocessableEntity
-	case errors.Is(err, ErrInvalidAmount), errors.Is(err, ErrSameAccount):
+	case errors.Is(err, ErrBalanceLimit):
+		return http.StatusUnprocessableEntity
+	case errors.Is(err, ErrInvalidAmount), errors.Is(err, ErrSameAccount),
+		errors.Is(err, ErrInvalidAccountID), errors.Is(err, ErrInvalidName), errors.Is(err, ErrInvalidKey):
 		return http.StatusBadRequest
 	default:
 		return http.StatusInternalServerError
 	}
 }
 
+// decode reads a single JSON object. Requiring the JSON content type also means
+// another website cannot post here without a CORS preflight, which we never
+// grant.
 func decode(w http.ResponseWriter, r *http.Request, v any) bool {
+	if mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "Content-Type must be application/json")
+		return false
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(v); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid JSON body: "+err.Error())
+		return false
+	}
+	if _, err := dec.Token(); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "invalid JSON body: unexpected data after object")
 		return false
 	}
 	return true
